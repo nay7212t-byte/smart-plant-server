@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>All-in-One Studio v8 (DX Smart Factory + Server Sync + Virtual FS)</title>
+<style>
+  :root {
+    --bg: #0b1120; --panel: #111827; --bar: #1e293b; --border: #334155;
+    --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444;
+    --text: #f8fafc; --muted: #94a3b8; --canvas-bg: #0f172a; --grid: #1e293b;
+  }
+  body.pt-theme { --canvas-bg: #eef2f6; --grid: #d4dce6; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', 'Noto Sans JP', 'Noto Sans Thai', sans-serif; user-select: none; }
+  body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+  .topbar { background: var(--panel); border-bottom: 1px solid var(--border); padding: 6px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .brand { font-size: 13px; font-weight: 800; color: var(--accent); display: flex; align-items: center; gap: 6px; }
+  .toolbar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  button, select { background: var(--bar); color: var(--text); border: 1px solid #475569; padding: 4px 8px; border-radius: 5px; font-size: 11.5px; cursor: pointer; }
+  button:hover { background: #334155; }
+  button.active { background: #0284c7; border-color: #7dd3fc; font-weight: 700; }
+  button.running { background: #16a34a; border-color: #4ade80; font-weight: 700; }
+  button.danger { background: #7f1d1d; border-color: #ef4444; }
+  .lang-btn.active { background: #0ea5e9; border-color: #bae6fd; font-weight: 700; }
+
+  .subbar { background: #070d19; border-bottom: 1px solid var(--border); padding: 4px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11.5px; }
+  .group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pill { background: var(--panel); border: 1px solid var(--border); padding: 3px 8px; border-radius: 5px; }
+  .pill b { color: var(--accent); }
+
+  .main { flex: 1; display: flex; overflow: hidden; }
+  .canvas-wrap { flex: 1; position: relative; overflow: auto; background-color: var(--canvas-bg); background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px), linear-gradient(to bottom, var(--grid) 1px, transparent 1px); background-size: 28px 28px; }
+  .canvas-inner { position: relative; width: 2000px; height: 1150px; }
+  svg#links { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; }
+  #zones-layer { position: absolute; inset: 0; z-index: 1; }
+  #nodes-layer { position: absolute; inset: 0; z-index: 3; }
+
+  .zone { position: absolute; border: 2px dashed #64748b; border-radius: 10px; background: rgba(56, 189, 248, 0.06); padding: 6px 10px; cursor: grab; }
+  body.pt-theme .zone { background: rgba(15, 23, 42, 0.05); }
+  .zone.selected { border-color: var(--accent); background: rgba(56, 189, 248, 0.14); }
+  .zone-lbl { font-size: 11px; font-weight: 800; color: #e2e8f0; background: rgba(15,23,42,0.75); padding: 2px 7px; border-radius: 4px; display: inline-block; }
+
+  .node { position: absolute; width: 120px; text-align: center; cursor: grab; }
+  .node:active { cursor: grabbing; }
+  .node-box { width: 82px; height: 54px; margin: 0 auto 3px; border-radius: 8px; background: #0f172a; border: 2.5px solid #475569; box-shadow: 0 4px 12px rgba(0,0,0,0.35); display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+  .node.selected .node-box { outline: 3px solid var(--accent); border-color: #7dd3fc; }
+  .node.off .node-box { opacity: 0.45; filter: grayscale(1); }
+  .node.warn .node-box { border-color: var(--warn); box-shadow: 0 0 10px rgba(245,158,11,0.5); }
+  .node.crit .node-box { border-color: var(--err); box-shadow: 0 0 14px rgba(239,68,68,0.65); }
+  .badge { font-size: 12px; font-weight: 800; color: #f8fafc; }
+  .sub { font-size: 8.5px; color: #94a3b8; }
+  .led { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); border: 1px solid #0f172a; }
+  .node.off .led { background: var(--err); } .node.warn .led { background: var(--warn); } .node.crit .led { background: var(--err); }
+  .lbl { display: inline-block; background: rgba(15,23,42,0.92); color: #f8fafc; padding: 1px 6px; border-radius: 3px; font-size: 10.5px; font-weight: 600; max-width: 124px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { font-size: 9px; font-weight: 700; margin-top: 1px; color: var(--accent); }
+  body.pt-theme .meta { color: #1e293b; }
+  .bar { width: 84px; height: 4px; background: #334155; border-radius: 3px; margin: 2px auto 0; overflow: hidden; }
+  .bar > div { height: 100%; width: 0%; background: var(--ok); transition: width 0.2s; }
+
+  .link-hit { stroke: transparent; stroke-width: 13; cursor: pointer; pointer-events: stroke; }
+  .link-line { pointer-events: none; }
+
+  .drawer { width: 395px; background: var(--panel); border-left: 1px solid var(--border); padding: 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+  .tabs button { padding: 4px 3px; font-size: 10.5px; }
+  .box { background: #0b1120; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 11px; line-height: 1.45; }
+  .field { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+  .field label { font-size: 10.5px; color: var(--muted); }
+  .field input, .field select, textarea { background: var(--bar); color: var(--text); border: 1px solid #475569; padding: 4px 6px; border-radius: 4px; font-size: 11.5px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 6px; }
+  .kpi { background: var(--bar); border: 1px solid var(--border); border-radius: 5px; padding: 6px; }
+  .kpi small { color: var(--muted); font-size: 10px; display: block; }
+  .kpi b { color: var(--accent); font-size: 12.5px; }
+
+  .fs-path { font-family: Consolas, monospace; font-size: 11px; color: #7dd3fc; background: #050911; padding: 5px 7px; border-radius: 4px; border: 1px solid #334155; margin-bottom: 6px; }
+  .fs-list { max-height: 150px; overflow-y: auto; border: 1px solid #334155; border-radius: 4px; background: #050911; margin-bottom: 6px; }
+  .fs-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 7px; border-bottom: 1px solid #1e293b; font-size: 11px; cursor: pointer; }
+  .fs-item:hover { background: #1e293b; } .fs-item.active { background: #0c4a6e; }
+
+  .dx-table { width: 100%; border-collapse: collapse; font-size: 10px; margin-top: 6px; }
+  .dx-table th, .dx-table td { border-bottom: 1px solid #1e293b; padding: 4px 3px; text-align: left; }
+  .dx-badge { padding: 1px 5px; border-radius: 3px; font-size: 9px; font-weight: 700; }
+  .dx-ok { background: #14532d; color: #4ade80; } .dx-err { background: #7f1d1d; color: #fca5a5; }
+
+  .console { flex: 1; min-height: 105px; background: #050911; border: 1px solid var(--border); border-radius: 5px; padding: 6px; font-family: Consolas, monospace; font-size: 10.5px; overflow-y: auto; }
+  .ok { color: #4ade80; } .err { color: #f87171; } .warn { color: #fbbf24; } .info { color: #38bdf8; }
+  table.bom { width: 100%; border-collapse: collapse; font-size: 10px; }
+  table.bom th, table.bom td { border-bottom: 1px solid #334155; padding: 3px; text-align: left; }
+
+  .shelf { background: var(--panel); border-top: 1px solid var(--border); padding: 6px 10px; display: flex; flex-direction: column; gap: 5px; }
+  .cat-row { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .dev-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .shelf-item { min-width: 118px; background: #0b1120; border: 1px solid #475569; border-radius: 5px; padding: 5px 8px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 11px; }
+  .shelf-item:hover { border-color: var(--accent); background: var(--bar); }
+  .shelf-item.armed { border-color: var(--warn); background: #451a03; }
+  .mini { padding: 2px 5px; border-radius: 3px; font-size: 9px; font-weight: 800; color: #fff; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">⚡ <span data-i18n="title">All-in-One Studio v8 (DX Smart Factory)</span></div>
+  <div class="toolbar">
+    <button id="tool-select" class="active" onclick="setTool('select')" data-i18n="select">↖ Select/Drag</button>
+    <button id="tool-cable" onclick="setTool('cable')" data-i18n="cable">🔌 Connect</button>
+    <button id="tool-ping" onclick="setTool('ping')" data-i18n="ping">✉ Ping/PDU</button>
+    <button id="tool-del" onclick="setTool('delete')" data-i18n="del">✖ Delete</button>
+    <select id="preset" onchange="loadPreset(this.value)">
+      <option value="" data-i18n="preset">-- Presets --</option>
+      <option value="factory">Factory IT/OT + DX Smart Factory</option>
+      <option value="pt_lan">Packet Tracer LAN (PC-SW-RTR-SRV)</option>
+      <option value="enterprise">Enterprise 3-Tier + HA DB</option>
+    </select>
+    <button onclick="addZone()" data-i18n="addZone">+ Zone</button>
+    <button onclick="toggleCanvasTheme()" data-i18n="theme">🌓 Theme</button>
+    <button onclick="window.print()" data-i18n="print">🖨 PDF</button>
+    <button class="lang-btn active" id="l-th" onclick="setLang('th')">TH</button>
+    <button class="lang-btn" id="l-en" onclick="setLang('en')">EN</button>
+    <button class="lang-btn" id="l-jp" onclick="setLang('jp')">JP</button>
+  </div>
+</div>
+
+<div class="subbar">
+  <div class="group">
+    <button id="btn-sim" class="running" onclick="toggleSim()">▶ Live Sim</button>
+    <button id="btn-auto" onclick="toggleAuto()">⚡ Auto Traffic</button>
+    <button onclick="dxPullNow()">🔄 DX Pull Now</button>
+    <button onclick="triggerDDoS()">🔥 DDoS</button>
+    <span class="pill">RPS: <input id="rps" type="range" min="100" max="3500" step="100" value="800" style="width:80px;vertical-align:middle;" oninput="updateRPS()"> <b id="rps-lbl">800</b></span>
+  </div>
+  <div class="group">
+    <span class="pill">DX Sync: <b id="dx-status" style="color:#4ade80;">CONNECTED</b></span>
+    <span class="pill">Records: <b id="dx-count">0</b></span>
+    <span class="pill">OEE: <b id="st-oee" style="color:#fbbf24">98%</b></span>
+    <span class="pill" id="save-status" style="color:#94a3b8;">Auto-Saved</span>
+  </div>
+</div>
+
+<div class="main">
+  <div class="canvas-wrap">
+    <div class="canvas-inner" id="canvas">
+      <div id="zones-layer"></div>
+      <svg id="links"></svg>
+      <div id="nodes-layer"></div>
+    </div>
+  </div>
+
+  <aside class="drawer">
+    <div class="tabs">
+      <button id="t-dx" class="active" onclick="switchTab('dx')" data-i18n="tabDX">DX App</button>
+      <button id="t-cfg" onclick="switchTab('cfg')" data-i18n="tabCfg">Cfg</button>
+      <button id="t-fs" onclick="switchTab('fs')" data-i18n="tabFS">Folders</button>
+      <button id="t-rack" onclick="switchTab('rack')" data-i18n="tabRack">Rack</button>
+      <button id="t-io" onclick="switchTab('io')" data-i18n="tabIO">JSON</button>
+    </div>
+
+    <!-- Tab 1: DX Smart Factory Connector & Live Telemetry -->
+    <div id="p-dx">
+      <div class="box">
+        <div class="row2" style="margin-bottom:5px;">
+          <div class="field"><label>Source Server / Node</label><select id="dx-src"></select></div>
+          <div class="field"><label>Protocol / API</label>
+            <select id="dx-proto">
+              <option value="REST/JSON">REST / JSON API</option>
+              <option value="MQTT">MQTT Telemetry</option>
+              <option value="OPC-UA">OPC-UA Tag Sync</option>
+              <option value="SQL-ETL">SQL / SharePoint ETL</option>
+            </select>
+          </div>
+        </div>
+        <div class="row2" style="margin-bottom:6px;">
+          <button class="running" onclick="dxPullNow()">⬇ Pull Data Now</button>
+          <button onclick="exportDXCSV()">📊 Export DX CSV</button>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi"><small>Avg Cycle (s)</small><b id="dx-cycle">0.0s</b></div>
+          <div class="kpi"><small>Defect Rate</small><b id="dx-defect">0.0%</b></div>
+          <div class="kpi"><small>Output Qty</small><b id="dx-qty">0</b></div>
+          <div class="kpi"><small>Link Health</small><b id="dx-health">OK</b></div>
+        </div>
+        <div style="max-height:190px;overflow-y:auto;">
+          <table class="dx-table" id="dx-table"></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Inspector -->
+    <div id="p-cfg" style="display:none;">
+      <div id="cfg-empty" class="box" data-i18n="cfgHint">คลิกเลือก Server/อุปกรณ์ เพื่อดูโฟลเดอร์จริงหรือตั้งค่า</div>
+      <div id="cfg-form" class="box" style="display:none;">
+        <div class="field"><label>Name / Hostname</label><input id="f-name" oninput="saveDev()"></div>
+        <div class="row2">
+          <div class="field"><label>IP / Tag</label><input id="f-ip" oninput="saveDev()"></div>
+          <div class="field"><label>Max RPS / Cap</label><input id="f-cap" type="number" min="50" step="50" oninput="saveDev()"></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label>Rack U</label><input id="f-u" type="number" min="0" max="12" oninput="saveDev()"></div>
+          <div class="field"><label>CAPEX (USD)</label><input id="f-capex" type="number" min="0" step="100" oninput="saveDev()"></div>
+        </div>
+        <div class="row2">
+          <button id="f-pwr" onclick="togglePower()">🟢 Online</button>
+          <button onclick="switchTab('fs')">📁 Open Folders</button>
+        </div>
+        <button class="danger" style="width:100%;margin-top:6px;" onclick="deleteSelected()">🗑 Delete Selected</button>
+      </div>
+    </div>
+
+    <!-- Tab 3: Virtual Filesystem -->
+    <div id="p-fs" style="display:none;">
+      <div class="box">
+        <div class="fs-path" id="fs-path">/ (Select a Server/Node)</div>
+        <div class="row2" style="margin-bottom:5px;">
+          <input id="fs-new-name" placeholder="folder or file.log" style="background:#1e293b;color:#fff;border:1px solid #475569;padding:4px 6px;border-radius:4px;font-size:11px;">
+          <button onclick="fsCreateFolder()">+ Folder</button>
+        </div>
+        <div class="row2" style="margin-bottom:5px;">
+          <button onclick="fsCreateFile()">+ File</button>
+          <button onclick="fsUp()">⬆ Up (..)</button>
+        </div>
+        <div class="fs-list" id="fs-list"></div>
+        <textarea id="fs-editor" rows="4" style="width:100%;margin-bottom:5px;"></textarea>
+        <div class="row2">
+          <button onclick="fsSaveFile()">💾 Save</button>
+          <button onclick="fsRunSelected()">▶ Run/Dispatch</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 4: Budget & Rack -->
+    <div id="p-rack" style="display:none;">
+      <div class="box">
+        <div class="row2" style="margin-bottom:6px;">
+          <div class="field"><label>Currency</label><select id="curr" onchange="renderBudget()"><option value="THB">THB (฿)</option><option value="USD">USD ($)</option><option value="JPY">JPY (¥)</option></select></div>
+          <div class="field"><label>Rack</label><select id="rack-size" onchange="renderBudget()"><option value="24">24U</option><option value="42" selected>42U</option><option value="48">48U</option></select></div>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi"><small>CAPEX</small><b id="b-capex">฿0</b></div>
+          <div class="kpi"><small>OPEX/mo</small><b id="b-opex">฿0</b></div>
+          <div class="kpi"><small>Rack U</small><b id="b-u">0/42U</b></div>
+          <div class="kpi"><small>Power</small><b id="b-pwr">0 W</b></div>
+        </div>
+        <table class="bom" id="bom"></table>
+        <button style="width:100%;margin-top:6px;" onclick="exportBOM()">⬇ Export BOM (CSV)</button>
+      </div>
+    </div>
+
+    <!-- Tab 5: JSON -->
+    <div id="p-io" style="display:none;">
+      <div class="box">
+        <div class="row2" style="margin-bottom:6px;">
+          <button onclick="exportJSON()">💾 Export JSON</button>
+          <button onclick="document.getElementById('imp').click()">📂 Import JSON</button>
+        </div>
+        <input type="file" id="imp" accept=".json" style="display:none" onchange="importJSON(event)">
+        <textarea id="json-box" rows="8" style="width:100%;"></textarea>
+        <div class="row2" style="margin-top:5px;">
+          <button onclick="syncJSONBox()">↻ Refresh</button>
+          <button onclick="applyJSONBox()">✔ Apply</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="console" id="console"></div>
+  </aside>
+</div>
+
+<div class="shelf">
+  <div class="cat-row">
+    <button class="active" onclick="setCat('all',this)">ทั้งหมด</button>
+    <button onclick="setCat('factory',this)">🏭 โรงงาน & เครื่องจักร (OT)</button>
+    <button onclick="setCat('net',this)">🔌 เครือข่าย (Packet Tracer)</button>
+    <button onclick="setCat('srv',this)">🖥 เซิร์ฟเวอร์ & DX (IT)</button>
+  </div>
+  <div class="dev-row" id="shelf-row"></div>
+</div>
+
+<script>
+const STORAGE_KEY = 'all_in_one_it_ot_v8_dx';
+const I18N = {
+  th:{title:'All-in-One Studio v8 (DX Smart Factory + Server Sync)',select:'↖ เลือก/ลาก',cable:'🔌 เชื่อมสาย',ping:'✉ Ping/PDU',del:'✖ ลบ',preset:'-- ผังสำเร็จรูป --',addZone:'+ โซน',theme:'🌓 สลับพื้นหลัง',print:'🖨 PDF',tabDX:'DX App',tabCfg:'ตั้งค่า',tabFS:'โฟลเดอร์',tabRack:'งบ/Rack',tabIO:'JSON',cfgHint:'คลิกเลือก Server/อุปกรณ์ เพื่อดูโฟลเดอร์จริงหรือตั้งค่า'},
+  en:{title:'All-in-One Studio v8 (DX Smart Factory)',select:'↖ Select/Drag',cable:'🔌 Connect',ping:'✉ Ping/PDU',del:'✖ Delete',preset:'-- Presets --',addZone:'+ Zone',theme:'🌓 Theme',print:'🖨 PDF',tabDX:'DX App',tabCfg:'Cfg',tabFS:'Folders',tabRack:'Rack',tabIO:'JSON',cfgHint:'Click a server/node to inspect folders or config.'},
+  jp:{title:'All-in-One Studio v8 (DXスマート工場連携)',select:'↖ 選択/移動',cable:'🔌 接続',ping:'✉ Ping/PDU',del:'✖ 削除',preset:'-- プリセット --',addZone:'+ ゾーン',theme:'🌓 背景切替',print:'🖨 PDF',tabDX:'DX連携',tabCfg:'設定',tabFS:'フォルダ',tabRack:'ラック',tabIO:'JSON',cfgHint:'サーバーを選択してフォルダや設定を確認'}
+};
+const CATALOG = [
+  {type:'dx',cat:'srv',name:'DX Smart Factory',badge:'DX',sub:'Portal',color:'#38bdf8',cap:2200,u:0,capex:6000,opex:180,watts:120},
+  {type:'mes',cat:'factory',name:'MES / SCADA',badge:'MES',sub:'IT/OT',color:'#0ea5e9',cap:1800,u:2,capex:12000,opex:350,watts:420},
+  {type:'plc',cat:'factory',name:'PLC Controller',badge:'PLC',sub:'OT',color:'#f59e0b',cap:1200,u:1,capex:4500,opex:120,watts:140},
+  {type:'sensor',cat:'factory',name:'Vision/Sensor',badge:'SNS',sub:'IoT',color:'#06b6d4',cap:2000,u:0,capex:1800,opex:40,watts:45},
+  {type:'robot',cat:'factory',name:'Robot Arm',badge:'RBT',sub:'Line',color:'#ec4899',cap:900,u:0,capex:28000,opex:600,watts:1800},
+  {type:'cnc',cat:'factory',name:'CNC Mold Mill',badge:'CNC',sub:'Mfg',color:'#e11d48',cap:700,u:0,capex:45000,opex:900,watts:3200},
+  {type:'conv',cat:'factory',name:'Conveyor Line',badge:'CNV',sub:'Flow',color:'#84cc16',cap:1500,u:0,capex:8500,opex:200,watts:650},
+  {type:'router',cat:'net',name:'Router',badge:'RTR',sub:'L3',color:'#0284c7',cap:2500,u:1,capex:2400,opex:80,watts:110},
+  {type:'switch',cat:'net',name:'Switch 2960',badge:'SW',sub:'L2',color:'#0d9488',cap:3000,u:1,capex:1200,opex:40,watts:75},
+  {type:'fw',cat:'net',name:'Firewall / WAF',badge:'FW',sub:'Sec',color:'#ea580c',cap:2000,u:1,capex:3800,opex:130,watts:180},
+  {type:'pc',cat:'net',name:'HMI / PC',badge:'HMI',sub:'End',color:'#475569',cap:1000,u:0,capex:1000,opex:30,watts:150},
+  {type:'lb',cat:'srv',name:'Load Balancer',badge:'LB',sub:'HA',color:'#a855f7',cap:2600,u:1,capex:2800,opex:90,watts:150},
+  {type:'web',cat:'srv',name:'Web Server',badge:'WEB',sub:'Tier1',color:'#22c55e',cap:900,u:2,capex:4200,opex:160,watts:320},
+  {type:'app',cat:'srv',name:'App Server',badge:'APP',sub:'Tier2',color:'#eab308',cap:800,u:2,capex:6500,opex:240,watts:420},
+  {type:'db',cat:'srv',name:'Database',badge:'DB',sub:'SQL',color:'#ef4444',cap:1300,u:4,capex:12000,opex:420,watts:650}
+];
+const FX={THB:35.5,USD:1,JPY:155}, SYM={THB:'฿',USD:'$',JPY:'¥'};
+
+let lang='th',tool='select',cat='all',addType=null,cableFrom=null,pingFrom=null,selected=null,drag=null;
+let simRunning=true,autoTraffic=false,lastAuto=0,lastLoad=0,lastDxSync=0,ddosTimer=null;
+let nodes=[],links=[],zones=[],packets=[],dxRecords=[],nextId=1,stats={pkt:0,ok:0,drop:0};
+let fsCwd=[],fsSelectedEntry=null;
+
+function defaultFS(type,name){
+  if(type==='dx')return{'/':{api:{'connector.json':'{"endpoint":"/api/v1/telemetry","auth":"TOKEN"}'},exports:{},logs:{'dx_sync.log':'[INIT] DX Smart Factory ready'}}};
+  if(type==='db')return{'/':{data:{'orders.sql':'SELECT * FROM oee_log;'},backups:{'daily.bak':'OK'},logs:{'db.log':'[OK]'}}};
+  if(type==='plc'||type==='robot'||type==='cnc')return{'/':{programs:{'cycle.job':'AUTO_RUN'},io_tags:{'tags.csv':'DI01,AI01'},logs:{'plc.log':'[OK]'}}};
+  return{'/':{config:{'server.conf':`HOST=${name}`},scripts:{'dispatch.sh':'RUN'},logs:{'access.log':'[OK]'}}};
+}
+
+function setLang(l){lang=l;['th','en','jp'].forEach(x=>document.getElementById('l-'+x).classList.toggle('active',x===l));document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.getAttribute('data-i18n');if(I18N[l][k])el.innerHTML=I18N[l][k];});renderBudget();}
+function toggleCanvasTheme(){document.body.classList.toggle('pt-theme');}
+function setTool(t){tool=t;addType=null;cableFrom=null;pingFrom=null;['select','cable','ping','delete'].forEach(x=>document.getElementById('tool-'+x).classList.toggle('active',x===t));renderShelf();}
+function setCat(c,btn){cat=c;document.querySelectorAll('.cat-row button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');renderShelf();}
+function switchTab(t){['dx','cfg','fs','rack','io'].forEach(x=>{document.getElementById('t-'+x).classList.toggle('active',x===t);document.getElementById('p-'+x).style.display=x===t?'block':'none';});if(t==='fs')renderFS();if(t==='rack')renderBudget();if(t==='io')syncJSONBox();if(t==='dx')renderDX();}
+function toggleSim(){simRunning=!simRunning;const b=document.getElementById('btn-sim');b.classList.toggle('running',simRunning);b.textContent=simRunning?'▶ Live Sim':'⏹ Paused';}
+function toggleAuto(){autoTraffic=!autoTraffic;document.getElementById('btn-auto').classList.toggle('active',autoTraffic);}
+function updateRPS(){document.getElementById('rps-lbl').textContent=document.getElementById('rps').value;}
+function triggerDDoS(){const sl=document.getElementById('rps'),prev=sl.value;sl.value=3500;updateRPS();log('🔥 DDoS Spike (3,500 RPS)','err');clearTimeout(ddosTimer);ddosTimer=setTimeout(()=>{sl.value=prev;updateRPS();},6000);}
+function saveLocal(){localStorage.setItem(STORAGE_KEY,JSON.stringify({nodes,links,zones,dxRecords,nextId}));const el=document.getElementById('save-status');el.textContent='Saved';el.style.color='#4ade80';setTimeout(()=>{el.textContent='Auto-Saved';el.style.color='#94a3b8';},1100);}
+
+function populateDXSources(){
+  const sel=document.getElementById('dx-src'); const prev=sel.value; sel.innerHTML='';
+  nodes.filter(n=>n.type!=='dx').forEach(n=>{const o=document.createElement('option');o.value=n.id;o.textContent=`${n.name} (${n.ip})`;sel.appendChild(o);});
+  if(prev)sel.value=prev;
+}
+
+function dxPullNow(){
+  const dxNode=nodes.find(n=>n.type==='dx');
+  const srcId=+document.getElementById('dx-src').value;
+  const src=nodes.find(n=>n.id===srcId)||nodes.find(n=>n.type==='mes'||n.type==='db');
+  const proto=document.getElementById('dx-proto').value;
+  const statusEl=document.getElementById('dx-status');
+  const healthEl=document.getElementById('dx-health');
+
+  if(!src || !src.online || (dxNode && !dxNode.online)){
+    statusEl.textContent='OFFLINE'; statusEl.style.color='#f87171'; healthEl.textContent='ERR';
+    dxRecords.unshift({time:new Date().toLocaleTimeString('th-TH',{hour12:false}),src:src?.name||'N/A',proto,cycle:'-',defect:'-',qty:0,ok:false});
+    renderDX(); log(`DX Pull FAILED: source/DX offline`,'err'); return;
+  }
+
+  const path = dxNode ? findPath(src.id, dxNode.id) : [src.id];
+  const reachable = !!path;
+  if(dxNode && reachable) sendPDU(src.id, dxNode.id);
+
+  const cycle=(14 + Math.random()*8 + (src.load/25)).toFixed(1);
+  const defect=(Math.max(0.1, (src.load>85?4.5:0.4) + (Math.random()*0.6))).toFixed(2);
+  const qty=reachable ? Math.round(12 + Math.random()*28) : 0;
+
+  dxRecords.unshift({time:new Date().toLocaleTimeString('th-TH',{hour12:false}),src:src.name,proto,cycle,defect,qty,ok:reachable});
+  if(dxRecords.length>50)dxRecords.pop();
+
+  // Write telemetry snapshot into DX Smart Factory's /exports folder
+  if(dxNode){
+    if(!dxNode.fs['/'].exports)dxNode.fs['/'].exports={};
+    dxNode.fs['/'].exports[`pull_${src.name}.json`]=JSON.stringify({src:src.name,ip:src.ip,proto,cycle,defect,qty,ok:reachable});
+  }
+  statusEl.textContent=reachable?'CONNECTED':'NO ROUTE';
+  statusEl.style.color=reachable?'#4ade80':'#fbbf24';
+  healthEl.textContent=reachable?'OK':'DROP';
+  saveLocal(); renderDX();
+  log(`DX ${proto} ← ${src.name} : ${reachable?`+${qty} pcs (cycle ${cycle}s)`:'NO ROUTE'}`,reachable?'ok':'warn');
+}
+
+function renderDX(){
+  document.getElementById('dx-count').textContent=dxRecords.length;
+  const okRecs=dxRecords.filter(r=>r.ok);
+  const avgCycle=okRecs.length?(okRecs.reduce((s,r)=>s+parseFloat(r.cycle),0)/okRecs.length).toFixed(1):'0.0';
+  const avgDef=okRecs.length?(okRecs.reduce((s,r)=>s+parseFloat(r.defect),0)/okRecs.length).toFixed(2):'0.00';
+  const totalQty=okRecs.reduce((s,r)=>s+r.qty,0);
+  document.getElementById('dx-cycle').textContent=avgCycle+'s';
+  document.getElementById('dx-defect').textContent=avgDef+'%';
+  document.getElementById('dx-qty').textContent=totalQty.toLocaleString();
+  document.getElementById('dx-table').innerHTML=`<tr><th>Time</th><th>Source</th><th>Qty</th><th>Status</th></tr>`+
+    dxRecords.slice(0,12).map(r=>`<tr><td>${r.time}</td><td>${r.src}</td><td>${r.qty}</td><td><span class="dx-badge ${r.ok?'dx-ok':'dx-err'}">${r.ok?'OK':'ERR'}</span></td></tr>`).join('');
+}
+
+function exportDXCSV(){
+  const rows=[['Time','Source','Protocol','Cycle_s','Defect_pct','Qty','Status']];
+  dxRecords.forEach(r=>rows.push([r.time,r.src,r.proto,r.cycle,r.defect,r.qty,r.ok?'OK':'ERR']));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));
+  a.download='dx-smart-factory-telemetry.csv';a.click();
+}
+
+function renderShelf(){const row=document.getElementById('shelf-row');row.innerHTML='';CATALOG.filter(x=>cat==='all'||x.cat===cat).forEach(item=>{const d=document.createElement('div');d.className='shelf-item'+(addType===item.type?' armed':'');d.innerHTML=`<span class="mini" style="background:${item.color}">${item.badge}</span><span>${item.name}</span>`;d.onclick=()=>{addType=addType===item.type?null:item.type;tool='select';renderShelf();};row.appendChild(d);});}
+function makeNode(type,x,y,custom={}){
+  const spec=CATALOG.find(c=>c.type===type)||CATALOG[0];const id=nextId++;
+  const name=custom.name||`${spec.badge}-${id}`;
+  const n={id,type,name,ip:custom.ip||`10.20.${spec.cat==='factory'?2:1}.${10+id}`,x,y,online:true,load:0,rps:0,badge:spec.badge,sub:spec.sub,color:spec.color,cap:custom.cap??spec.cap,u:custom.u??spec.u,capex:custom.capex??spec.capex,opex:custom.opex??spec.opex,watts:custom.watts??spec.watts,fs:custom.fs||defaultFS(type,name)};
+  nodes.push(n);populateDXSources();return n;
+}
+function addZone(){zones.push({id:nextId++,name:'IT / DMZ / OT Zone',x:120,y:80,w:460,h:340});render();saveLocal();}
+
+function loadPreset(p){
+  if(!p)return;nodes=[];links=[];zones=[];packets=[];dxRecords=[];nextId=1;selected=null;fsCwd=[];
+  if(p==='factory'){
+    zones.push({id:nextId++,name:'IT & DX Smart Factory Zone',x:25,y:50,w:500,h:400});
+    zones.push({id:nextId++,name:'OT / Factory Floor (PLC & Machines)',x:555,y:50,w:740,h:420});
+    const dx=makeNode('dx',55,110,{name:'DX Smart Factory',ip:'10.10.0.5'}),fw=makeNode('fw',55,280,{name:'IT/OT FW',ip:'10.10.0.1'});
+    const mes=makeNode('mes',225,110,{name:'MES Server',ip:'10.10.0.10'}),db=makeNode('db',225,280,{name:'Historian DB',ip:'10.10.0.11'});
+    const sw=makeNode('switch',390,195,{name:'Factory SW',ip:'10.20.0.2'}),plc=makeNode('plc',590,195,{name:'PLC-Line01',ip:'10.20.0.10'});
+    const sns=makeNode('sensor',780,85,{name:'AOI Sensor',ip:'10.20.0.21'}),rbt=makeNode('robot',780,195,{name:'Robot-Headlamp',ip:'10.20.0.22'}),cnc=makeNode('cnc',780,315,{name:'CNC-Mold',ip:'10.20.0.23'});
+    links=[[dx,mes],[fw,mes],[mes,db],[mes,sw],[sw,plc],[plc,sns],[plc,rbt],[plc,cnc]].map(([a,b])=>({a:a.id,b:b.id}));
+  } else if(p==='pt_lan'){
+    const pc=makeNode('pc',80,180,{name:'PC-01',ip:'192.168.1.11'}),sw=makeNode('switch',260,180,{name:'SW-2960',ip:'192.168.1.2'}),rtr=makeNode('router',450,180,{name:'RTR-01',ip:'192.168.1.1'}),srv=makeNode('web',650,180,{name:'Web-SRV',ip:'192.168.1.100'});
+    links=[[pc,sw],[sw,rtr],[rtr,srv]].map(([a,b])=>({a:a.id,b:b.id}));
+  } else if(p==='enterprise'){
+    const dx=makeNode('dx',50,90,{name:'DX Portal'}),fw=makeNode('fw',50,250,{name:'WAF/FW'}),lb=makeNode('lb',230,200,{name:'LB-HA'}),w1=makeNode('web',420,100,{name:'Web-01'}),app=makeNode('app',610,190,{name:'App-Core'}),db=makeNode('db',800,190,{name:'DB-Primary'});
+    links=[[dx,lb],[fw,lb],[lb,w1],[w1,app],[app,db]].map(([a,b])=>({a:a.id,b:b.id}));
+  }
+  populateDXSources();render();updateCfg();renderBudget();renderDX();saveLocal();log(`Loaded preset: ${p}`,'ok');
+}
+
+document.getElementById('canvas').onclick=(e)=>{if(!addType)return;const r=e.currentTarget.getBoundingClientRect();const n=makeNode(addType,e.clientX-r.left-60,e.clientY-r.top-27);addType=null;renderShelf();render();renderBudget();saveLocal();};
+
+function render(){
+  const zl=document.getElementById('zones-layer');zl.innerHTML='';
+  zones.forEach(z=>{const el=document.createElement('div');el.className='zone'+(selected?.kind==='zone'&&selected.id===z.id?' selected':'');el.style.cssText=`left:${z.x}px;top:${z.y}px;width:${z.w}px;height:${z.h}px;`;el.innerHTML=`<span class="zone-lbl">${z.name}</span>`;el.onmousedown=e=>{e.stopPropagation();selected={kind:'zone',id:z.id};updateCfg();drag={kind:'zone',obj:z,ox:e.clientX-z.x,oy:e.clientY-z.y};render();};zl.appendChild(el);});
+  const nl=document.getElementById('nodes-layer');nl.innerHTML='';
+  nodes.forEach(n=>{
+    const el=document.createElement('div');let cls='node';
+    if(selected?.kind==='node'&&selected.id===n.id)cls+=' selected';
+    if(!n.online)cls+=' off';else if(n.load>=90)cls+=' crit';else if(n.load>=70)cls+=' warn';
+    el.className=cls;el.style.left=n.x+'px';el.style.top=n.y+'px';
+    const bc=n.load>=90?'var(--err)':(n.load>=70?'var(--warn)':'var(--ok)');
+    el.innerHTML=`<div class="node-box" style="border-color:${n.color}"><span class="led"></span><span class="badge">${n.badge}</span><span class="sub">${n.sub}</span></div><div class="lbl">${n.name}</div><div class="meta">${n.ip} · ${Math.round(n.load)}%</div><div class="bar"><div style="width:${Math.min(100,n.load)}%;background:${bc}"></div></div>`;
+    el.onclick=e=>{
+      e.stopPropagation();
+      if(tool==='delete'){nodes=nodes.filter(x=>x.id!==n.id);links=links.filter(l=>l.a!==n.id&&l.b!==n.id);if(selected?.id===n.id)selected=null;populateDXSources();render();updateCfg();renderBudget();renderFS();saveLocal();return;}
+      if(tool==='cable'){if(!cableFrom){cableFrom=n.id;log(`Cable from ${n.name}`);}else if(cableFrom!==n.id){if(!links.some(l=>(l.a===cableFrom&&l.b===n.id)||(l.a===n.id&&l.b===cableFrom)))links.push({a:cableFrom,b:n.id});cableFrom=null;render();saveLocal();}return;}
+      if(tool==='ping'){if(!pingFrom){pingFrom=n.id;log(`PDU source: ${n.name}`);}else if(pingFrom!==n.id){sendPDU(pingFrom,n.id);pingFrom=null;}return;}
+      if(!selected||selected.id!==n.id)fsCwd=[];
+      selected={kind:'node',id:n.id};updateCfg();renderFS();render();
+    };
+    el.onmousedown=e=>{if(tool!=='select'||addType)return;e.stopPropagation();if(!selected||selected.id!==n.id)fsCwd=[];selected={kind:'node',id:n.id};updateCfg();renderFS();drag={kind:'node',obj:n,ox:e.clientX-n.x,oy:e.clientY-n.y};render();};
+    nl.appendChild(el);
+  });
+  renderLinks();
+}
+
+function renderLinks(){
+  const svg=document.getElementById('links');svg.innerHTML='';
+  links.forEach((l,idx)=>{const a=nodes.find(x=>x.id===l.a),b=nodes.find(x=>x.id===l.b);if(!a||!b)return;const x1=a.x+60,y1=a.y+27,x2=b.x+60,y2=b.y+27;const hit=document.createElementNS('http://www.w3.org/2000/svg','line');hit.setAttribute('class','link-hit');hit.setAttribute('x1',x1);hit.setAttribute('y1',y1);hit.setAttribute('x2',x2);hit.setAttribute('y2',y2);hit.onclick=()=>{links.splice(idx,1);render();saveLocal();};const line=document.createElementNS('http://www.w3.org/2000/svg','line');line.setAttribute('class','link-line');line.setAttribute('x1',x1);line.setAttribute('y1',y1);line.setAttribute('x2',x2);line.setAttribute('y2',y2);line.setAttribute('stroke',(a.online&&b.online)?'#16a34a':'#dc2626');line.setAttribute('stroke-width','3');svg.appendChild(hit);svg.appendChild(line);});
+  packets.forEach(p=>{const a=nodes.find(x=>x.id===p.from),b=nodes.find(x=>x.id===p.to);if(!a||!b)return;const cx=(a.x+60)+((b.x+60)-(a.x+60))*p.t,cy=(a.y+27)+((b.y+27)-(a.y+27))*p.t;const r=document.createElementNS('http://www.w3.org/2000/svg','rect');r.setAttribute('x',cx-7);r.setAttribute('y',cy-5);r.setAttribute('width',14);r.setAttribute('height',10);r.setAttribute('rx',2);r.setAttribute('fill',p.ok?'#0284c7':'#ef4444');r.setAttribute('stroke','#fff');r.setAttribute('stroke-width','1.2');svg.appendChild(r);});
+}
+
+window.onmousemove=e=>{if(!drag)return;drag.obj.x=Math.max(0,e.clientX-drag.ox);drag.obj.y=Math.max(0,e.clientY-drag.oy);render();};
+window.onmouseup=()=>{if(drag){drag=null;saveLocal();}};
+
+function findPath(src,dst){const q=[[src]],seen=new Set([src]);while(q.length){const p=q.shift(),cur=p[p.length-1];if(cur===dst)return p;const nd=nodes.find(x=>x.id===cur);if(!nd||!nd.online)continue;links.forEach(l=>{const nxt=l.a===cur?l.b:(l.b===cur?l.a:null);if(nxt&&!seen.has(nxt)){const t=nodes.find(x=>x.id===nxt);if(t&&t.online){seen.add(nxt);q.push([...p,nxt]);}}});}return null;}
+function sendPDU(srcId,dstId){const s=nodes.find(x=>x.id===srcId),d=nodes.find(x=>x.id===dstId);if(!s||!d)return;stats.pkt++;const p=findPath(srcId,dstId);if(!p||!s.online||!d.online){stats.drop++;log(`PDU ${s.name} → ${d.name} : UNREACHABLE`,'err');return;}const chain=[];for(let i=0;i<p.length-1;i++)chain.push({from:p[i],to:p[i+1]});packets.push({from:chain[0].from,to:chain[0].to,t:0,ok:true,chain,idx:0,dst:d.name});}
+function calcLoad(total){nodes.forEach(n=>{n.rps=0;n.load=0;});const roots=nodes.filter(n=>n.online&&(n.type==='fw'||n.type==='pc'||n.type==='mes'||n.type==='dx'));if(!roots.length)return;const q=roots.map(r=>({n:r,flow:total/roots.length})),seen=new Set();let guard=0;while(q.length&&guard++<250){const{n,flow}=q.shift();if(!n.online)continue;n.rps+=flow;const targets=links.filter(l=>l.a===n.id||l.b===n.id).map(l=>nodes.find(x=>x.id===(l.a===n.id?l.b:l.a))).filter(t=>t&&t.online);if(targets.length){const share=Math.min(flow,n.cap)/targets.length;targets.forEach(t=>{if(!seen.has(`${n.id}->${t.id}`)){seen.add(`${n.id}->${t.id}`);q.push({n:t,flow:share});}});}}let on=0,ok=0;nodes.forEach(n=>{n.load=n.cap>0?(n.rps/n.cap)*100:0;if(n.online){on++;if(n.load<95)ok++;}});document.getElementById('st-oee').textContent=(on?Math.round((ok/on)*100):0)+'%';render();}
+
+function tick(ts){
+  if(simRunning){
+    if(ts-lastLoad>450){lastLoad=ts;calcLoad(+document.getElementById('rps').value);}
+    if(autoTraffic && ts-lastDxSync>2600){lastDxSync=ts;dxPullNow();}
+    if(autoTraffic && ts-lastAuto>1200){lastAuto=ts;const srcs=nodes.filter(n=>n.online&&(n.type==='mes'||n.type==='pc'||n.type==='fw'));const dsts=nodes.filter(n=>n.online&&(n.type==='robot'||n.type==='cnc'||n.type==='db'||n.type==='dx'));if(srcs.length&&dsts.length)sendPDU(srcs[Math.floor(Math.random()*srcs.length)].id,dsts[Math.floor(Math.random()*dsts.length)].id);}
+    const nxt=[];packets.forEach(p=>{p.t+=0.035;if(p.t<1)nxt.push(p);else if(p.idx+1<p.chain.length){const c=p.chain[p.idx+1];nxt.push({from:c.from,to:c.to,t:0,ok:true,chain:p.chain,idx:p.idx+1,dst:p.dst});}else{stats.ok++;}});packets=nxt;renderLinks();
+  }
+  requestAnimationFrame(tick);
+}
+
+function getFSNode(node){let cur=node.fs['/'];for(const seg of fsCwd){if(cur&&cur[seg]&&typeof cur[seg]==='object')cur=cur[seg];}return cur;}
+function renderFS(){const pathEl=document.getElementById('fs-path'),listEl=document.getElementById('fs-list');if(!selected||selected.kind!=='node'){pathEl.textContent='/ (Select a Server/Node)';listEl.innerHTML='';return;}const node=nodes.find(n=>n.id===selected.id);if(!node)return;pathEl.textContent=`${node.name}:/${fsCwd.join('/')}`;const cur=getFSNode(node)||{};listEl.innerHTML='';Object.keys(cur).sort().forEach(k=>{const isDir=typeof cur[k]==='object';const row=document.createElement('div');row.className='fs-item'+(fsSelectedEntry===k?' active':'');row.innerHTML=`<span>${isDir?'📁':'📄'} ${k}</span><span style="color:#94a3b8;font-size:10px;">${isDir?'DIR':'FILE'}</span>`;row.onclick=()=>{fsSelectedEntry=k;if(isDir){fsCwd.push(k);fsSelectedEntry=null;document.getElementById('fs-editor').value='';renderFS();}else{document.getElementById('fs-editor').value=cur[k];renderFS();}};listEl.appendChild(row);});}
+function fsUp(){if(fsCwd.length){fsCwd.pop();fsSelectedEntry=null;renderFS();}}
+function fsCreateFolder(){if(!selected||selected.kind!=='node')return;const name=document.getElementById('fs-new-name').value.trim();if(!name)return;const cur=getFSNode(nodes.find(n=>n.id===selected.id));if(!cur[name]){cur[name]={};saveLocal();renderFS();}}
+function fsCreateFile(){if(!selected||selected.kind!=='node')return;const name=document.getElementById('fs-new-name').value.trim()||'note.txt';const cur=getFSNode(nodes.find(n=>n.id===selected.id));cur[name]=document.getElementById('fs-editor').value||'';fsSelectedEntry=name;saveLocal();renderFS();}
+function fsSaveFile(){if(!selected||selected.kind!=='node'||!fsSelectedEntry)return;const cur=getFSNode(nodes.find(n=>n.id===selected.id));if(typeof cur[fsSelectedEntry]==='string'){cur[fsSelectedEntry]=document.getElementById('fs-editor').value;saveLocal();}}
+function fsRunSelected(){if(!selected||selected.kind!=='node')return;const node=nodes.find(n=>n.id===selected.id);if(!node||!node.online)return;const fname=fsSelectedEntry||'job.run';const content=document.getElementById('fs-editor').value||`EXEC ${fname}`;const targets=links.filter(l=>l.a===node.id||l.b===node.id).map(l=>nodes.find(x=>x.id===(l.a===node.id?l.b:l.a))).filter(t=>t&&t.online);targets.forEach(t=>{if(!t.fs['/'].inbox)t.fs['/'].inbox={};t.fs['/'].inbox[`from_${node.name}_${fname}`]=content;sendPDU(node.id,t.id);});saveLocal();log(`Dispatched ${fname} from ${node.name} → ${targets.length} peer(s)`,'ok');}
+
+function updateCfg(){const empty=document.getElementById('cfg-empty'),form=document.getElementById('cfg-form');if(!selected||selected.kind!=='node'){empty.style.display='block';form.style.display='none';return;}const n=nodes.find(x=>x.id===selected.id);if(!n)return;empty.style.display='none';form.style.display='block';document.getElementById('f-name').value=n.name;document.getElementById('f-ip').value=n.ip;document.getElementById('f-cap').value=n.cap;document.getElementById('f-u').value=n.u;document.getElementById('f-capex').value=n.capex;document.getElementById('f-pwr').textContent=n.online?'🟢 Online':'🔴 Offline';}
+function saveDev(){if(!selected||selected.kind!=='node')return;const n=nodes.find(x=>x.id===selected.id);if(!n)return;n.name=document.getElementById('f-name').value;n.ip=document.getElementById('f-ip').value;n.cap=+document.getElementById('f-cap').value||100;n.u=+document.getElementById('f-u').value||0;n.capex=+document.getElementById('f-capex').value||0;populateDXSources();render();renderBudget();saveLocal();}
+function togglePower(){if(!selected||selected.kind!=='node')return;const n=nodes.find(x=>x.id===selected.id);if(!n)return;n.online=!n.online;updateCfg();render();renderBudget();saveLocal();}
+function deleteSelected(){if(!selected)return;if(selected.kind==='node'){nodes=nodes.filter(x=>x.id!==selected.id);links=links.filter(l=>l.a!==selected.id&&l.b!==selected.id);}else zones=zones.filter(z=>z.id!==selected.id);selected=null;populateDXSources();updateCfg();render();renderBudget();renderFS();saveLocal();}
+function fmt(usd){const c=document.getElementById('curr').value;return SYM[c]+Math.round(usd*FX[c]).toLocaleString();}
+function renderBudget(){const rackCap=+document.getElementById('rack-size').value,capex=nodes.reduce((s,n)=>s+(n.capex||0),0),opex=nodes.reduce((s,n)=>s+(n.opex||0),0),usedU=nodes.reduce((s,n)=>s+(n.u||0),0),pwr=nodes.filter(n=>n.online).reduce((s,n)=>s+(n.watts||0),0);document.getElementById('b-capex').textContent=fmt(capex);document.getElementById('b-opex').textContent=fmt(opex);const uEl=document.getElementById('b-u');uEl.textContent=`${usedU}/${rackCap}U`;uEl.style.color=usedU>rackCap?'#f87171':'#38bdf8';document.getElementById('b-pwr').textContent=`${pwr.toLocaleString()} W`;document.getElementById('bom').innerHTML=`<tr><th>Item</th><th>U</th><th>CAPEX</th></tr>`+nodes.map(n=>`<tr><td>${n.name}</td><td>${n.u}U</td><td>${fmt(n.capex)}</td></tr>`).join('');}
+function exportBOM(){const c=document.getElementById('curr').value,rows=[['Name','Type','IP','Rack_U','CAPEX_'+c,'OPEX_mo_'+c,'Watts']];nodes.forEach(n=>rows.push([n.name,n.type,n.ip,n.u,Math.round(n.capex*FX[c]),Math.round(n.opex*FX[c]),n.watts]));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));a.download='all-in-one-v8-bom.csv';a.click();}
+function exportJSON(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({nodes,links,zones,dxRecords,nextId},null,2)],{type:'application/json'}));a.download='all-in-one-v8-blueprint.json';a.click();}
+function importJSON(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const p=JSON.parse(r.result);nodes=p.nodes||[];links=p.links||[];zones=p.zones||[];dxRecords=p.dxRecords||[];nextId=p.nextId||1;populateDXSources();render();renderBudget();renderFS();renderDX();saveLocal();syncJSONBox();};r.readAsText(f);}
+function syncJSONBox(){document.getElementById('json-box').value=JSON.stringify({nodes,links,zones,dxRecords,nextId},null,2);}
+function applyJSONBox(){try{const p=JSON.parse(document.getElementById('json-box').value);nodes=p.nodes||[];links=p.links||[];zones=p.zones||[];dxRecords=p.dxRecords||[];nextId=p.nextId||1;populateDXSources();render();renderBudget();renderFS();renderDX();saveLocal();log('JSON applied','ok');}catch{log('Invalid JSON','err');}}
+function log(msg,cls=''){const el=document.getElementById('console');const d=document.createElement('div');d.className=cls;d.textContent=`[${new Date().toLocaleTimeString('th-TH',{hour12:false})}] ${msg}`;el.appendChild(d);el.scrollTop=el.scrollHeight;if(el.children.length>100)el.removeChild(el.firstChild);}
+
+renderShelf();
+const saved=localStorage.getItem(STORAGE_KEY);
+if(saved){const p=JSON.parse(saved);nodes=(p.nodes||[]).map(n=>({...n,fs:n.fs||defaultFS(n.type,n.name)}));links=p.links||[];zones=p.zones||[];dxRecords=p.dxRecords||[];nextId=p.nextId||1;populateDXSources();render();renderBudget();renderDX();log('Restored v8 + DX Smart Factory','info');}
+else{loadPreset('factory');}
+setLang('th');
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
